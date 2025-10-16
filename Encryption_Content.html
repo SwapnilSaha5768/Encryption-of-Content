@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Login & Post System</title>
+  
+  <style>
+    /* css */
+    body {
+      font-family: sans-serif;
+      background-color: #f9f9f9;
+      margin: 0;
+      padding: 0;
+    }
+
+    .container {
+      width: 90%;
+      max-width: 1000px;
+      margin: 50px auto;
+      padding: 20px;
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+
+    h2, h3 {
+      text-align: center;
+    }
+
+    /*= Form Elements= */
+    .form-group {
+      margin-bottom: 15px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 5px;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    textarea {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      box-sizing: border-box;
+    }
+
+    textarea {
+      resize: vertical;
+    }
+
+    button {
+      padding: 10px 15px;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background-color: #0056b3;
+    }
+
+    #message {
+      margin-top: 15px;
+      color: red;
+      font-weight: bold;
+      text-align: center;
+    }
+
+    .link {
+      text-align: center;
+      margin-top: 10px;
+    }
+
+    .link a {
+      cursor: pointer;
+      color: #007bff;
+      text-decoration: underline;
+    }
+
+    /*= App Layout Styling= */
+    #app-layout {
+      display: flex;
+      gap: 20px;
+      margin-top: 30px;
+    }
+
+    #post-form {
+      flex: 1;
+      padding-right: 20px;
+      border-right: 1px solid #eee;
+    }
+
+    #posts-container {
+      flex: 2;
+      max-height: 500px;
+      overflow-y: auto;
+      padding-left: 20px;
+    }
+
+    .post {
+      background: #f1f1f1;
+      border-radius: 6px;
+      padding: 10px;
+      margin-bottom: 15px;
+    }
+
+    .post strong {
+      color: #333;
+    }
+
+    /*= Responsive Layout= */
+    @media (max-width: 768px) {
+      #app-layout {
+        flex-direction: column;
+      }
+
+      #post-form, #posts-container {
+        padding: 0;
+        border: none;
+      }
+    }
+  </style>
+
+  <!-- Load CryptoJS for encryption/hashing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Authentication Section -->
+    <div id="auth-section">
+      <h2>Login / Register</h2>
+
+      <!--                             Step -1                          -->
+      <!--Login Form-->
+      <div id="login-form"> 
+        <h3>Login</h3>
+        <div class="form-group">
+          <label for="login-email">Email:</label>
+          <input type="text" id="login-email">
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password:</label>
+          <input type="password" id="login-password">
+        </div>
+        <button onclick="login()">Login</button>
+        <div class="link">
+          <p>Don't have an account? <a onclick="showRegister()">Register</a></p>
+        </div>
+      </div>
+
+      <!--Register Form-->
+      <div id="register-form" style="display: none;">
+        <h3>Register</h3>
+        <div class="form-group">
+          <label for="register-username">Username:</label>
+          <input type="text" id="register-username">
+        </div>
+        <div class="form-group">
+          <label for="register-password">Password:</label>
+          <input type="password" id="register-password">
+        </div>
+        <div class="form-group">
+          <label for="register-email">Email:</label>
+          <input type="text" id="register-email">
+        </div>
+        <button onclick="register()">Register</button>
+        <div class="link">
+          <p>Already have an account? <a onclick="showLogin()">Login</a></p>
+        </div>
+      </div>
+
+      <div id="message"></div>
+    </div>
+
+    <!--Post Section (After Login)-->
+    <div id="app-section" style="display: none;">
+      <h2>Welcome, <span id="username-display"></span>!</h2>
+
+      <div id="app-layout">
+        <!-- Post Form -->
+        <div id="post-form">
+          <h3>Write a Post</h3>
+          <div class="form-group">
+            <label for="post-content">Content:</label>
+            <textarea id="post-content" rows="5"></textarea>
+          </div>
+          <button onclick="post()">Post</button>
+          <div style="margin-top: 20px;">
+            <button onclick="logout()">Logout</button>
+          </div>
+        </div>
+
+        <!-- Posts Container -->
+        <div id="posts-container">
+          <!-- Encrypted posts will be shown here -->
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <script>
+    //step-5 (key management module)
+    // Constants for Encryption and Hashing
+    const ENCRYPTION_KEY = 'thisisasecretencryptionkey1234567890'; // Insecure for production
+    const HASH_SALT = 'thisisasaltvalue';                         // Should be securely stored
+    const MAC_KEY = 'thisismacsecretkey123';                      // Secret key for HMAC
+
+    let users = [];          // List of registered users
+    let posts = [];          // List of posts
+    let loggedInUser = null; // Currently logged-in user
+
+    // Load from Local Storage
+    // Load users, posts, and logged-in user from local storage
+    function loadFromLocalStorage() {
+      users = JSON.parse(localStorage.getItem('users')) || [];
+      posts = JSON.parse(localStorage.getItem('posts')) || [];
+      loggedInUser = JSON.parse(localStorage.getItem('loggedInUser')) || null;
+
+      // If logged in, show the app section
+      if (loggedInUser) {
+        document.getElementById('auth-section').style.display = 'none';
+        document.getElementById('app-section').style.display = 'block';
+        document.getElementById('username-display').textContent = loggedInUser.username;
+        loadPosts();
+      } else {
+        showLogin();
+      }
+    }
+    // Save to Local Storage
+    function saveToLocalStorage() {
+      localStorage.setItem('users', JSON.stringify(users));
+      localStorage.setItem('posts', JSON.stringify(posts));
+      localStorage.setItem('loggedInUser', JSON.stringify(loggedInUser));
+    }
+
+    // View Switchers
+    function showRegister() {
+      document.getElementById('login-form').style.display = 'none';
+      document.getElementById('register-form').style.display = 'block';
+      document.getElementById('message').textContent = '';
+    }
+    function showLogin() {
+      document.getElementById('register-form').style.display = 'none';
+      document.getElementById('login-form').style.display = 'block';
+      document.getElementById('message').textContent = '';
+    }
+
+
+    //step-8 ( Integrity check using MAC)
+    // Encryption with MAC
+    function encryptWithMAC(text, encryptionKey) {
+      const encryptedData = CryptoJS.AES.encrypt(text, encryptionKey).toString(); // Encrypt the data
+      const mac = CryptoJS.HmacSHA256(encryptedData, MAC_KEY).toString(); // Integrity check
+      return { encryptedData, mac };
+    }
+    // Decryption with MAC
+    function decryptWithMAC(ciphertext, encryptionKey, mac) { // Decrypt data and verify HMAC
+      const recalculatedMAC = CryptoJS.HmacSHA256(ciphertext, MAC_KEY).toString(); // Recompute MAC for integrity check
+      if (recalculatedMAC !== mac) {
+        console.error('Data integrity check failed');
+        return null;
+      }
+      try {
+        const bytes = CryptoJS.AES.decrypt(ciphertext, encryptionKey);
+        return bytes.toString(CryptoJS.enc.Utf8); // Decrypt the data
+      } catch {
+        return null;
+      }
+    }
+    // step-3 (password hashing module)
+    // Password Hashing
+    function hashPassword(password, salt) {
+      return CryptoJS.SHA256(password + salt).toString(); // Hash password with salt
+    }
+    
+    // step-4 ( Separate function for credential check.)
+    // Check Login Credentials
+    function checkCredentials(email, password) {
+      const user = users.find(u => {
+        const decryptedEmail = decryptWithMAC(u.encryptedEmail, ENCRYPTION_KEY, u.emailMAC); // Decrypt email for comparison
+        return decryptedEmail === email;
+      });
+      return user && user.password === hashPassword(password, HASH_SALT); // Check if password matches
+    }
+
+    // Register a New User
+    function register() {
+      const username = document.getElementById('register-username').value;
+      const password = document.getElementById('register-password').value;
+      const email = document.getElementById('register-email').value;
+      const messageDiv = document.getElementById('message');
+
+      if (!username || !password || !email) {
+        messageDiv.textContent = 'Please fill in all fields.';
+        return;
+      }
+
+      // Check for existing email
+      if (users.some(u => {
+        const decryptedEmail = decryptWithMAC(u.encryptedEmail, ENCRYPTION_KEY, u.emailMAC); // Decrypt email for comparison
+        // Check if decrypted email matches the new email
+        return decryptedEmail === email;
+      })) {
+        messageDiv.textContent = 'Email already registered.';
+        return;
+      }
+
+      // Hash password and encrypt email
+      const hashedPassword = hashPassword(password, HASH_SALT); // Hash the password
+      const { encryptedData: encryptedEmail, mac } = encryptWithMAC(email, ENCRYPTION_KEY); // Encrypt the email
+
+      users.push({ username, password: hashedPassword, encryptedEmail, emailMAC: mac }); // Add user to users array
+      saveToLocalStorage();
+      messageDiv.textContent = 'Registration successful. Please log in.'; // Show success message
+      showLogin();
+    }
+
+    // Login User
+    function login() {
+      const email = document.getElementById('login-email').value;
+      const password = document.getElementById('login-password').value;
+      const messageDiv = document.getElementById('message');
+
+      if (checkCredentials(email, password)) {
+        loggedInUser = users.find(u => {
+          const decryptedEmail = decryptWithMAC(u.encryptedEmail, ENCRYPTION_KEY, u.emailMAC);
+          return decryptedEmail === email;
+        });
+        saveToLocalStorage();
+        document.getElementById('auth-section').style.display = 'none';
+        document.getElementById('app-section').style.display = 'block';
+        document.getElementById('username-display').textContent = loggedInUser.username;
+        loadPosts();
+        messageDiv.textContent = '';
+      } else {
+        messageDiv.textContent = 'Invalid email or password.';
+      }
+    }
+
+    // Logout
+    function logout() {
+      loggedInUser = null;
+      saveToLocalStorage();
+      document.getElementById('app-section').style.display = 'none';
+      document.getElementById('auth-section').style.display = 'block';
+      document.getElementById('posts-container').innerHTML = '';
+      document.getElementById('post-content').value = '';
+      document.getElementById('message').textContent = 'Logged out successfully.';
+      showLogin();
+    }
+
+
+
+    //step- 6 (Users Can Post/View Using Encryption and Decryption)
+    // Post Functionality
+    function post() {
+      if (!loggedInUser) {
+        document.getElementById('message').textContent = 'Please log in to post.'; // Check if user is logged in
+        return;
+      }
+
+      const content = document.getElementById('post-content').value; // Get post content
+      if (content) {
+        const { encryptedData, mac } = encryptWithMAC(content, ENCRYPTION_KEY); // Encrypt post content
+        posts.push({ userId: loggedInUser.username, encryptedContent: encryptedData, mac }); // Add post to posts array
+        document.getElementById('post-content').value = ''; // Clear post input field
+        saveToLocalStorage();
+        loadPosts(); // Load posts to display
+      }
+    }
+
+    // Display Posts
+    function loadPosts() {
+      const postsContainer = document.getElementById('posts-container');
+      postsContainer.innerHTML = '';
+      posts.forEach(post => {
+        const decryptedContent = decryptWithMAC(post.encryptedContent, ENCRYPTION_KEY, post.mac); // Decrypt post content
+        // Check if decryption was successful
+        if (decryptedContent !== null) {
+          const postDiv = document.createElement('div'); // Create a new div for each post
+          postDiv.classList.add('post');
+          postDiv.innerHTML = `<strong>${post.userId}:</strong> ${decryptedContent}`; // Display post content
+          postsContainer.appendChild(postDiv); // Append post to container
+        }
+      });
+    }
+
+    // Load app state on page load
+    loadFromLocalStorage();
+  </script>
+</body>
+</html>
